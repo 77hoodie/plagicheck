@@ -1,6 +1,8 @@
 # PlagiCheck — Tema A · Verificação de plágio
 
-**Versão 0.1.0 (protótipo funcional local / implantação AWS preparada, ainda não validada na conta Academy).** Projeto de Sistemas Distribuídos e Paralelos. O programa identifica similaridade textual, não comprova plágio. Use textos fictícios durante a demonstração.
+**Versão 0.1.1 (protótipo funcional local / implantação AWS preparada, ainda não validada na conta Academy).** Projeto de Sistemas Distribuídos e Paralelos. O programa identifica similaridade textual, não comprova plágio. Use textos fictícios durante a demonstração.
+
+**Atualização 0.1.1:** dependências fixadas e Python 3.12 na EC2. Em caso de `ResolutionImpossible`, veja [o registro da correção](docs/CORRECAO-DOCKER.md).
 
 ## 1. Comece aqui (Windows / PowerShell)
 
@@ -12,7 +14,7 @@ docker --version
 docker compose version
 ```
 
-Python 3.10+ recomendado para o desenvolvimento local. Se `py` não existir, substitua por `python` nos comandos. O ambiente Docker contém Python e dependências; não usa credenciais AWS reais.
+Python 3.10+ necessário para instalar as dependências (3.12 recomendado) para o desenvolvimento local. Se `py` não existir, substitua por `python` nos comandos. O ambiente Docker contém Python e dependências; não usa credenciais AWS reais.
 
 ### A. Teste imediato, sem Docker nem internet
 

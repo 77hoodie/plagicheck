@@ -20,13 +20,14 @@ def build():
         user_data='''#!/bin/bash
 set -euxo pipefail
 exec > >(tee /var/log/plagicheck-bootstrap.log | logger -t plagicheck-bootstrap -s 2>/dev/console) 2>&1
-dnf install -y python3-pip unzip
+dnf install -y python3.12 python3.12-pip unzip
 mkdir -p /opt/plagicheck
 cd /opt/plagicheck
 aws s3 cp s3://${Bucket}/${BundleKey} code.zip --region us-east-1
 unzip -o code.zip
-python3 -m venv /opt/plagicheck/venv
-/opt/plagicheck/venv/bin/pip install -r requirements.txt
+python3.12 -m venv /opt/plagicheck/venv
+/opt/plagicheck/venv/bin/python -m pip install --timeout 60 --retries 5 -r requirements.txt
+/opt/plagicheck/venv/bin/python -m pip check
 TOKEN=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
 INSTANCE=$(curl -fsS --max-time 3 -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
 cat > /etc/systemd/system/plagicheck.service <<SERVICE

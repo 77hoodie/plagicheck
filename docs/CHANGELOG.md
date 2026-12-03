@@ -1,5 +1,14 @@
 # Registro de desenvolvimento e declaração de assistência
 
+## v0.1.1 — 03/12/2026
+
+- Relato do usuário: `ResolutionImpossible` durante `pip install` na construção Docker, envolvendo botocore e urllib3. A causa exata não é confirmável pelo trecho final do log.
+- `requirements.txt`: fixadas as sete dependências diretas e transitivas em versões compatíveis com Python 3.10+; selecionadas a partir do ambiente de testes disponível.
+- `Dockerfile`: instalação com timeout e tentativas limitadas e `pip check` após a instalação.
+- `infra/template.py` e `infra/cloudformation.json`: Python 3.12 explícito na EC2 e verificação de dependências, mantendo o Python de sistema intacto.
+- `README.md` e `docs/CORRECAO-DOCKER.md`: instruções de reconstrução e diagnóstico. Nenhuma alteração no algoritmo, interface ou dados de exemplo.
+- Assistência: ChatGPT para diagnóstico, alteração dos arquivos e execução dos testes. Docker Desktop e AWS Academy ainda precisam de validação real.
+
 ## v0.1.0 — 01/12/2026
 
 **Objetivo:** primeira versão executável, sem depender de serviços pagos de terceiros, para desenvolvimento no Windows e futura implantação no AWS Academy.
