@@ -1,0 +1,529 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "PlagiCheck - duas APIs e dois workers em duas AZs",
+  "Parameters": {
+    "Vpc": {
+      "Type": "String"
+    },
+    "SubnetA": {
+      "Type": "String"
+    },
+    "SubnetB": {
+      "Type": "String"
+    },
+    "Ami": {
+      "Type": "String"
+    },
+    "Bucket": {
+      "Type": "String"
+    },
+    "BundleKey": {
+      "Type": "String"
+    },
+    "ClientCidr": {
+      "Type": "String"
+    },
+    "InstanceType": {
+      "Type": "String"
+    }
+  },
+  "Resources": {
+    "Jobs": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "job_id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "job_id",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "Batches": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "job_id",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "batch_id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "job_id",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "batch_id",
+            "KeyType": "RANGE"
+          }
+        ]
+      }
+    },
+    "Queue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "VisibilityTimeout": 60,
+        "MessageRetentionPeriod": 345600,
+        "ReceiveMessageWaitTimeSeconds": 10,
+        "SqsManagedSseEnabled": true
+      }
+    },
+    "AlbSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "PlagiCheck ALB: client IP only",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 80,
+            "ToPort": 80,
+            "CidrIp": {
+              "Ref": "ClientCidr"
+            }
+          }
+        ]
+      }
+    },
+    "ApiSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "PlagiCheck API: ALB only",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 8080,
+            "ToPort": 8080,
+            "SourceSecurityGroupId": {
+              "Ref": "AlbSG"
+            }
+          }
+        ]
+      }
+    },
+    "WorkerSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "PlagiCheck worker: no inbound",
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "ApiA": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": "LabInstanceProfile",
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "NetworkInterfaces": [
+          {
+            "AssociatePublicIpAddress": true,
+            "DeviceIndex": "0",
+            "SubnetId": {
+              "Ref": "SubnetA"
+            },
+            "GroupSet": [
+              {
+                "Ref": "ApiSG"
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 8,
+              "VolumeType": "gp3",
+              "DeleteOnTermination": true,
+              "Encrypted": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-ApiA"
+            }
+          },
+          {
+            "Key": "PlagiCheckRole",
+            "Value": "api"
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Sub": [
+              "#!/bin/bash\nset -euxo pipefail\nexec > >(tee /var/log/plagicheck-bootstrap.log | logger -t plagicheck-bootstrap -s 2>/dev/console) 2>&1\ndnf install -y python3-pip unzip\nmkdir -p /opt/plagicheck\ncd /opt/plagicheck\naws s3 cp s3://${Bucket}/${BundleKey} code.zip --region us-east-1\nunzip -o code.zip\npython3 -m venv /opt/plagicheck/venv\n/opt/plagicheck/venv/bin/pip install -r requirements.txt\nTOKEN=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)\nINSTANCE=$(curl -fsS --max-time 3 -H \"X-aws-ec2-metadata-token: $TOKEN\" http://169.254.169.254/latest/meta-data/instance-id)\ncat > /etc/systemd/system/plagicheck.service <<SERVICE\n[Unit]\nDescription=PlagiCheck\nAfter=network-online.target\nWants=network-online.target\n[Service]\nWorkingDirectory=/opt/plagicheck\nEnvironment=PC_BUCKET=${Bucket}\nEnvironment=PC_JOBS=${Jobs}\nEnvironment=PC_BATCHES=${Batches}\nEnvironment=PC_QUEUE=${QueueName}\nEnvironment=PC_WORKER_ID=$INSTANCE\nEnvironment=PC_VISIBILITY=60\nEnvironment=PC_PROCESSES=2\nEnvironment=PYTHONUNBUFFERED=1\nExecStart=/opt/plagicheck/venv/bin/python -m api.app\nRestart=on-failure\nRestartSec=5\nStandardOutput=journal+console\nStandardError=journal+console\n[Install]\nWantedBy=multi-user.target\nSERVICE\nsystemctl daemon-reload\nsystemctl enable --now plagicheck.service\n",
+              {
+                "QueueName": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "QueueName"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "ApiB": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": "LabInstanceProfile",
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "NetworkInterfaces": [
+          {
+            "AssociatePublicIpAddress": true,
+            "DeviceIndex": "0",
+            "SubnetId": {
+              "Ref": "SubnetB"
+            },
+            "GroupSet": [
+              {
+                "Ref": "ApiSG"
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 8,
+              "VolumeType": "gp3",
+              "DeleteOnTermination": true,
+              "Encrypted": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-ApiB"
+            }
+          },
+          {
+            "Key": "PlagiCheckRole",
+            "Value": "api"
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Sub": [
+              "#!/bin/bash\nset -euxo pipefail\nexec > >(tee /var/log/plagicheck-bootstrap.log | logger -t plagicheck-bootstrap -s 2>/dev/console) 2>&1\ndnf install -y python3-pip unzip\nmkdir -p /opt/plagicheck\ncd /opt/plagicheck\naws s3 cp s3://${Bucket}/${BundleKey} code.zip --region us-east-1\nunzip -o code.zip\npython3 -m venv /opt/plagicheck/venv\n/opt/plagicheck/venv/bin/pip install -r requirements.txt\nTOKEN=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)\nINSTANCE=$(curl -fsS --max-time 3 -H \"X-aws-ec2-metadata-token: $TOKEN\" http://169.254.169.254/latest/meta-data/instance-id)\ncat > /etc/systemd/system/plagicheck.service <<SERVICE\n[Unit]\nDescription=PlagiCheck\nAfter=network-online.target\nWants=network-online.target\n[Service]\nWorkingDirectory=/opt/plagicheck\nEnvironment=PC_BUCKET=${Bucket}\nEnvironment=PC_JOBS=${Jobs}\nEnvironment=PC_BATCHES=${Batches}\nEnvironment=PC_QUEUE=${QueueName}\nEnvironment=PC_WORKER_ID=$INSTANCE\nEnvironment=PC_VISIBILITY=60\nEnvironment=PC_PROCESSES=2\nEnvironment=PYTHONUNBUFFERED=1\nExecStart=/opt/plagicheck/venv/bin/python -m api.app\nRestart=on-failure\nRestartSec=5\nStandardOutput=journal+console\nStandardError=journal+console\n[Install]\nWantedBy=multi-user.target\nSERVICE\nsystemctl daemon-reload\nsystemctl enable --now plagicheck.service\n",
+              {
+                "QueueName": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "QueueName"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "WorkerA": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": "LabInstanceProfile",
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "NetworkInterfaces": [
+          {
+            "AssociatePublicIpAddress": true,
+            "DeviceIndex": "0",
+            "SubnetId": {
+              "Ref": "SubnetA"
+            },
+            "GroupSet": [
+              {
+                "Ref": "WorkerSG"
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 8,
+              "VolumeType": "gp3",
+              "DeleteOnTermination": true,
+              "Encrypted": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-WorkerA"
+            }
+          },
+          {
+            "Key": "PlagiCheckRole",
+            "Value": "worker"
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Sub": [
+              "#!/bin/bash\nset -euxo pipefail\nexec > >(tee /var/log/plagicheck-bootstrap.log | logger -t plagicheck-bootstrap -s 2>/dev/console) 2>&1\ndnf install -y python3-pip unzip\nmkdir -p /opt/plagicheck\ncd /opt/plagicheck\naws s3 cp s3://${Bucket}/${BundleKey} code.zip --region us-east-1\nunzip -o code.zip\npython3 -m venv /opt/plagicheck/venv\n/opt/plagicheck/venv/bin/pip install -r requirements.txt\nTOKEN=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)\nINSTANCE=$(curl -fsS --max-time 3 -H \"X-aws-ec2-metadata-token: $TOKEN\" http://169.254.169.254/latest/meta-data/instance-id)\ncat > /etc/systemd/system/plagicheck.service <<SERVICE\n[Unit]\nDescription=PlagiCheck\nAfter=network-online.target\nWants=network-online.target\n[Service]\nWorkingDirectory=/opt/plagicheck\nEnvironment=PC_BUCKET=${Bucket}\nEnvironment=PC_JOBS=${Jobs}\nEnvironment=PC_BATCHES=${Batches}\nEnvironment=PC_QUEUE=${QueueName}\nEnvironment=PC_WORKER_ID=$INSTANCE\nEnvironment=PC_VISIBILITY=60\nEnvironment=PC_PROCESSES=2\nEnvironment=PYTHONUNBUFFERED=1\nExecStart=/opt/plagicheck/venv/bin/python -m worker.worker\nRestart=on-failure\nRestartSec=5\nStandardOutput=journal+console\nStandardError=journal+console\n[Install]\nWantedBy=multi-user.target\nSERVICE\nsystemctl daemon-reload\nsystemctl enable --now plagicheck.service\n",
+              {
+                "QueueName": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "QueueName"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "WorkerB": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "Ami"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": "LabInstanceProfile",
+        "MetadataOptions": {
+          "HttpTokens": "required"
+        },
+        "NetworkInterfaces": [
+          {
+            "AssociatePublicIpAddress": true,
+            "DeviceIndex": "0",
+            "SubnetId": {
+              "Ref": "SubnetB"
+            },
+            "GroupSet": [
+              {
+                "Ref": "WorkerSG"
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 8,
+              "VolumeType": "gp3",
+              "DeleteOnTermination": true,
+              "Encrypted": true
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-WorkerB"
+            }
+          },
+          {
+            "Key": "PlagiCheckRole",
+            "Value": "worker"
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Sub": [
+              "#!/bin/bash\nset -euxo pipefail\nexec > >(tee /var/log/plagicheck-bootstrap.log | logger -t plagicheck-bootstrap -s 2>/dev/console) 2>&1\ndnf install -y python3-pip unzip\nmkdir -p /opt/plagicheck\ncd /opt/plagicheck\naws s3 cp s3://${Bucket}/${BundleKey} code.zip --region us-east-1\nunzip -o code.zip\npython3 -m venv /opt/plagicheck/venv\n/opt/plagicheck/venv/bin/pip install -r requirements.txt\nTOKEN=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)\nINSTANCE=$(curl -fsS --max-time 3 -H \"X-aws-ec2-metadata-token: $TOKEN\" http://169.254.169.254/latest/meta-data/instance-id)\ncat > /etc/systemd/system/plagicheck.service <<SERVICE\n[Unit]\nDescription=PlagiCheck\nAfter=network-online.target\nWants=network-online.target\n[Service]\nWorkingDirectory=/opt/plagicheck\nEnvironment=PC_BUCKET=${Bucket}\nEnvironment=PC_JOBS=${Jobs}\nEnvironment=PC_BATCHES=${Batches}\nEnvironment=PC_QUEUE=${QueueName}\nEnvironment=PC_WORKER_ID=$INSTANCE\nEnvironment=PC_VISIBILITY=60\nEnvironment=PC_PROCESSES=2\nEnvironment=PYTHONUNBUFFERED=1\nExecStart=/opt/plagicheck/venv/bin/python -m worker.worker\nRestart=on-failure\nRestartSec=5\nStandardOutput=journal+console\nStandardError=journal+console\n[Install]\nWantedBy=multi-user.target\nSERVICE\nsystemctl daemon-reload\nsystemctl enable --now plagicheck.service\n",
+              {
+                "QueueName": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "QueueName"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Alb": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internet-facing",
+        "Type": "application",
+        "Subnets": [
+          {
+            "Ref": "SubnetA"
+          },
+          {
+            "Ref": "SubnetB"
+          }
+        ],
+        "SecurityGroups": [
+          {
+            "Ref": "AlbSG"
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "idle_timeout.timeout_seconds",
+            "Value": "120"
+          }
+        ]
+      }
+    },
+    "Targets": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "Port": 8080,
+        "Protocol": "HTTP",
+        "TargetType": "instance",
+        "HealthCheckPath": "/saude",
+        "HealthCheckIntervalSeconds": 10,
+        "HealthyThresholdCount": 2,
+        "UnhealthyThresholdCount": 2,
+        "Targets": [
+          {
+            "Id": {
+              "Ref": "ApiA"
+            }
+          },
+          {
+            "Id": {
+              "Ref": "ApiB"
+            }
+          }
+        ]
+      }
+    },
+    "Listener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "Alb"
+        },
+        "Port": 80,
+        "Protocol": "HTTP",
+        "DefaultActions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "Targets"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "Url": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "http://",
+            {
+              "Fn::GetAtt": [
+                "Alb",
+                "DNSName"
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "TargetGroup": {
+      "Value": {
+        "Ref": "Targets"
+      }
+    },
+    "QueueUrl": {
+      "Value": {
+        "Ref": "Queue"
+      }
+    },
+    "JobsTable": {
+      "Value": {
+        "Ref": "Jobs"
+      }
+    },
+    "BatchesTable": {
+      "Value": {
+        "Ref": "Batches"
+      }
+    },
+    "ApiA": {
+      "Value": {
+        "Ref": "ApiA"
+      }
+    },
+    "ApiB": {
+      "Value": {
+        "Ref": "ApiB"
+      }
+    },
+    "WorkerA": {
+      "Value": {
+        "Ref": "WorkerA"
+      }
+    },
+    "WorkerB": {
+      "Value": {
+        "Ref": "WorkerB"
+      }
+    }
+  }
+}

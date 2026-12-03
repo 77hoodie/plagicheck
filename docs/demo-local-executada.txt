@@ -1,0 +1,13 @@
+1770 pares; 2 processos; 1.177s (apenas local).
+trabalho_01.txt × trabalho_02.txt: 100.00%
+trabalho_11.txt × trabalho_12.txt: 100.00%
+trabalho_21.txt × trabalho_22.txt: 100.00%
+trabalho_21.txt × trabalho_23.txt: 79.74%
+trabalho_22.txt × trabalho_23.txt: 79.74%
+trabalho_01.txt × trabalho_03.txt: 79.21%
+trabalho_02.txt × trabalho_03.txt: 79.21%
+trabalho_11.txt × trabalho_13.txt: 79.07%
+trabalho_12.txt × trabalho_13.txt: 79.07%
+trabalho_01.txt × trabalho_04.txt: 0.00%
+trabalho_01.txt × trabalho_05.txt: 0.00%
+trabalho_01.txt × trabalho_06.txt: 0.00%

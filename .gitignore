@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.aws/
+*.pem
+*.key
+credentials
+infra-state.json
+*.zip
+benchmarks/

@@ -1,0 +1,20 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let last=null,active='',timer=null,rows=[],version=0;
+const states={submitting:'Enviando lotes',queued:'Na fila',processing:'Processando',completed:'Concluída'};
+async function request(path,opts={},timeout=60000){
+ for(let i=0;i<3;i++){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),timeout);
+  try{const r=await fetch(path,{...opts,signal:c.signal}); const j=await r.json(); if(r.ok)return j; if(r.status<500){const e=new Error(j.error||r.status);e.permanent=true;throw e;} throw new Error(j.error||r.status);}
+  catch(e){if(e.permanent||i===2)throw e;await new Promise(resolve=>setTimeout(resolve,500*2**i));}finally{clearTimeout(t);}
+ }
+}
+function table(id,records){const body=$(id);body.replaceChildren();for(const row of records){const tr=document.createElement('tr');for(const value of row){const td=document.createElement('td');td.textContent=value;tr.append(td);}body.append(tr);}}
+function watch(job){active=job;version++;clearTimeout(timer);$('job').value=job;rows=[];table('results',[]);table('batches',[]);$('progress').value=0;$('download').disabled=true;poll(version);}
+async function poll(v){try{const s=await request('/api/jobs/'+active,{},15000);if(v!==version)return; $('status').textContent=`${states[s.state]||s.state} · ${s.done_pairs}/${s.total_pairs} pares · ${s.done_batches}/${s.total_batches} lotes`; $('progress').value=100*s.done_pairs/s.total_pairs;table('batches',[...s.active.map(b=>[b.batch_id,b.worker,b.pid,'Em execução / aguardando retry']),...s.batches.map(b=>[b.batch_id,b.worker,b.pid,b.count])]);if(s.state==='completed'){const r=await request('/api/jobs/'+active+'/results');if(v!==version)return;rows=r;table('results',r.map(x=>[x.a,x.b,x.similarity.toFixed(2)+'%']));$('download').disabled=false;return;}}catch(e){if(v!==version)return;$('status').textContent=e.message;}if(v===version)timer=setTimeout(()=>poll(v),2500);}
+async function send(){if(!last)return;$('submit').disabled=true;$('repeat').disabled=true;$('notice').textContent='Enviando…';try{const s=await request('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':last.key},body:JSON.stringify(last.payload)});$('notice').textContent='Pedido aceito: '+s.job_id+' · Chave: '+last.key;watch(s.job_id);}catch(e){$('notice').textContent=e.message+' — use Repetir último envio para manter a chave.';}finally{$('submit').disabled=false;$('repeat').disabled=false;}}
+$('form').addEventListener('submit',async e=>{e.preventDefault();$('submit').disabled=true;try{const documents=await Promise.all([...$('files').files].map(async f=>({name:f.name,text:await f.text()})));const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');last={key,payload:{documents,work_factor:Number($('factor').value)}};await send();}catch(err){$('notice').textContent=err.message;}finally{$('submit').disabled=false;}});
+$('repeat').onclick=send;$('lookup').onsubmit=e=>{e.preventDefault();if(/^[0-9a-f]{32}$/.test($('job').value.trim()))watch($('job').value.trim());else $('status').textContent='ID inválido.';};
+$('history').onclick=async()=>{try{const r=await request('/api/jobs');$('jobs').replaceChildren();for(const x of r){const b=document.createElement('button');b.textContent=x.job_id+' · '+x.documents+' textos · '+x.created;b.onclick=()=>watch(x.job_id);$('jobs').append(b);}if(!r.length)$('jobs').textContent='Nenhuma verificação.';}catch(e){$('jobs').textContent=e.message;}};
+function csvCell(value){let s=String(value);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+$('download').onclick=()=>{const content='\ufeff'+['Trabalho A;Trabalho B;Similaridade (%)',...rows.map(r=>[r.a,r.b,r.similarity.toFixed(4).replace('.',',')].map(csvCell).join(';'))].join('\r\n');const u=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='plagicheck-'+active+'.csv';a.click();URL.revokeObjectURL(u);};

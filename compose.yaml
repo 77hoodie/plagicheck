@@ -1,0 +1,33 @@
+x-app: &app
+  build: .
+  environment:
+    PC_ENDPOINT: http://moto:5000
+    PC_VISIBILITY: '60'
+    PC_PROCESSES: '2'
+  depends_on:
+    init:
+      condition: service_completed_successfully
+services:
+  moto:
+    image: ghcr.io/getmoto/motoserver:5.1.4
+    ports:
+      - '127.0.0.1:5000:5000'
+  init:
+    build: .
+    environment:
+      PC_ENDPOINT: http://moto:5000
+    depends_on:
+      - moto
+    command: [python, -m, infra.local_init]
+  api:
+    <<: *app
+    ports:
+      - '127.0.0.1:8080:8080'
+  worker-a:
+    <<: *app
+    hostname: worker-a
+    command: [python, -m, worker.worker]
+  worker-b:
+    <<: *app
+    hostname: worker-b
+    command: [python, -m, worker.worker]
