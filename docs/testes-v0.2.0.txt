@@ -1,0 +1,24 @@
+test_corpus_and_process_pool (test_core.TestCore.test_corpus_and_process_pool) ... 60 arquivos em /tmp/tmpz2y1qgx1; cópias exatas 01/02, 11/12, 21/22; variações 03, 13, 23.
+ok
+test_enqueue_interruption (test_core.TestCore.test_enqueue_interruption) ... ok
+test_environment_info (test_core.TestCore.test_environment_info) ... 127.0.0.1 - - [04/Dec/2026 00:21:33] "GET /api/info HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:21:33] "GET /api/info HTTP/1.1" 200 -
+ok
+test_http (test_core.TestCore.test_http) ... 127.0.0.1 - - [04/Dec/2026 00:21:33] "GET /saude HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:21:33] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:21:33] "POST /api/jobs HTTP/1.1" 202 -
+127.0.0.1 - - [04/Dec/2026 00:21:33] "GET /api/jobs/17bef96ee6f11532fec6d296dc98addc/results HTTP/1.1" 200 -
+ok
+test_idempotency_and_conflict (test_core.TestCore.test_idempotency_and_conflict) ... ok
+test_jaccard (test_core.TestCore.test_jaccard) ... ok
+test_pairs (test_core.TestCore.test_pairs) ... ok
+test_template (test_core.TestCore.test_template) ... ok
+test_validation (test_core.TestCore.test_validation) ... ok
+test_worker_crash_after_s3 (test_core.TestCore.test_worker_crash_after_s3) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.064s
+
+OK
+OK: IDs HTML, métricas reais derivadas do estado, distribuição por worker, duração, filtros e paginação. DOM simulado; não valida renderização no navegador.
+OK: sintaxe JS (node --check)

@@ -88,6 +88,16 @@ class TestCore(unittest.TestCase):
                 with patch('worker.worker.Store',return_value=store):execute(store.queue[0])
                 with urlopen(base+'/api/jobs/'+st['job_id']+'/results',timeout=5) as r:self.assertEqual(len(json.load(r)),3)
         finally:server.shutdown();server.server_close();t.join()
+    def test_environment_info(self):
+        server=ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
+        t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+        try:
+            url=f'http://127.0.0.1:{server.server_port}/api/info'
+            for value,expected in [('http://moto:5000','local'),('','aws')]:
+                with patch.dict('os.environ',{'PC_ENDPOINT':value}):
+                    with urlopen(url,timeout=5) as r:self.assertEqual(json.load(r),{'environment':expected})
+        finally:server.shutdown();server.server_close();t.join()
+
     def test_template(self):
         r=build()['Resources'];self.assertEqual(len([x for x in r.values() if x['Type']=='AWS::EC2::Instance']),4)
         self.assertNotEqual(r['WorkerA']['Properties']['NetworkInterfaces'][0]['SubnetId'],r['WorkerB']['Properties']['NetworkInterfaces'][0]['SubnetId'])

@@ -4,7 +4,7 @@
 
 - `testes-executados.txt`: log de 9 testes em Linux. Testes de API HTTP com adaptador em memória, contrato de idempotência, falha entre S3 e DynamoDB, recuperação de enfileiramento parcial, validação, algoritmo, paralelismo e estrutura do template.
 - `demo-local-executada.txt`: execução real do algoritmo com 60 textos, 1.770 pares e 2 processos na máquina de elaboração; resultado de 1,177 s naquela máquina. Não é tempo de AWS e não deve ser usado na comparação de instâncias.
-- O Docker/serviço Moto e a AWS real não foram testados durante a elaboração; o código foi compilado e o JavaScript verificado sintaticamente. Os testes com FakeStore não reproduzem a semântica de concorrência da AWS; validar os casos no ambiente real.
+- O usuário validou a versão 0.1.1 no Docker/Moto e forneceu três benchmarks (veja BENCHMARK-LOCAL.md). A versão 0.2.0 e a AWS real ainda não foram validadas no computador/conta do usuário; o código foi compilado e o JavaScript verificado sintaticamente. Os testes com FakeStore não reproduzem a semântica de concorrência da AWS; validar os casos no ambiente real.
 
 ## 2. Teste de integração local
 
@@ -93,7 +93,7 @@ aws ec2 stop-instances --instance-ids i-ID-DO-WORKER-ATIVO --profile academy --r
 
 5. Não reinicie o worker até a verificação concluir. O SQS mantém a mensagem invisível por até 60 s desde a última renovação; depois a disponibiliza ao outro worker. Com outros lotes pendentes pode haver espera adicional. O tempo de recuperação é medido da falha à conclusão do pedido, não só até o retry.
 6. Mostre 1.770/1.770 pares, 30 lotes concluídos, resultado CSV com 1.770 linhas de dados únicas e o mesmo job ID. Confirme que pelo menos um lote que estava no worker interrompido foi concluído pelo outro. A atividade não concluída é sobrescrita pelo novo worker; capture a evidência antes da falha. Se o worker parado já tiver concluído todos os seus lotes, o teste é inconclusivo: repita com carga calibrada.
-7. Anote a hora da conclusão e a diferença. Guarde logs, capturas de apoio e CSV. A apresentação deve ser **ao vivo**, não só capturas.
+7. Anote a hora da conclusão e a diferença. Guarde logs, capturas de apoio e CSV. Conforme atualização comunicada pelo usuário, a apresentação será enviada em vídeo: grave a execução real, preferencialmente sem cortes nesta etapa, não apenas capturas.
 8. Reinicie o worker parado se for repetir os testes. Ao final, exporte tudo e remova os recursos.
 
 | Registro | Valor real |
@@ -118,4 +118,4 @@ aws ec2 stop-instances --instance-ids i-ID-DO-WORKER-ATIVO --profile academy --r
 | 2,5 min | Falha com pedido ativo, parada de uma EC2, recuperação e tempo medido |
 | 1 min | Estimativa AWS Pricing Calculator salva e redução de custo |
 
-Prepare-se para a arguição individual. Perguntas de estudo: por que SQS Standard entrega pelo menos uma vez? O que acontece se cair antes de ACK? Por que consultar DynamoDB com leitura forte? Qual a diferença entre processo e instância? Por que o contador não é atualizado cegamente? Por que 60 documentos geram 1.770 pares? Por que S3 não deve ser substituído por disco local? O que o health check realmente verifica?
+A arguição foi cancelada segundo o usuário; os quatro integrantes continuam falando. Preserve a ordem do roteiro, com teoria gravada separadamente e demonstrações de execução real gravadas pelo responsável técnico. Perguntas de estudo: por que SQS Standard entrega pelo menos uma vez? O que acontece se cair antes de ACK? Por que consultar DynamoDB com leitura forte? Qual a diferença entre processo e instância? Por que o contador não é atualizado cegamente? Por que 60 documentos geram 1.770 pares? Por que S3 não deve ser substituído por disco local? O que o health check realmente verifica?

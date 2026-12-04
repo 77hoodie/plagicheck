@@ -31,6 +31,8 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         try:
             if method=='GET' and path=='/saude': return self.send_data(200,{'status':'ok','host':os.uname().nodename if hasattr(os,'uname') else os.environ.get('COMPUTERNAME','local')})
+            if method=='GET' and path=='/api/info':
+                return self.send_data(200,{'environment':'local' if os.getenv('PC_ENDPOINT') else 'aws'})
             static={'/':('templates/index.html','text/html; charset=utf-8'),'/static/app.js':('static/app.js','application/javascript; charset=utf-8'),'/static/style.css':('static/style.css','text/css; charset=utf-8')}
             if method=='GET' and path in static:
                 file,typ=static[path]; return self.send_data(200,(ROOT/file).read_bytes(),typ)

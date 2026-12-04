@@ -1,6 +1,8 @@
 # PlagiCheck — Tema A · Verificação de plágio
 
-**Versão 0.1.1 (protótipo funcional local / implantação AWS preparada, ainda não validada na conta Academy).** Projeto de Sistemas Distribuídos e Paralelos. O programa identifica similaridade textual, não comprova plágio. Use textos fictícios durante a demonstração.
+**Versão 0.2.0 (interface renovada / versão anterior validada pelo usuário no Docker local; implantação AWS ainda não validada na conta Academy).** Projeto de Sistemas Distribuídos e Paralelos. O programa identifica similaridade textual, não comprova plágio. Use textos fictícios durante a demonstração.
+
+**Atualização 0.2.0:** painel escuro responsivo, animações, métricas, distribuição por worker, linha do tempo, filtros e paginação. Veja [como atualizar sem apagar o histórico](docs/INTERFACE-V0.2.0.md) e [análise dos benchmarks recebidos](docs/BENCHMARK-LOCAL.md).
 
 **Atualização 0.1.1:** dependências fixadas e Python 3.12 na EC2. Em caso de `ResolutionImpossible`, veja [o registro da correção](docs/CORRECAO-DOCKER.md).
 

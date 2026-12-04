@@ -1,5 +1,15 @@
 # Registro de desenvolvimento e declaração de assistência
 
+## v0.2.0 — 03/12/2026
+
+- Base: ZIP enviado pelo usuário com a versão 0.1.1 e três linhas de benchmark; `benchmarks/runs.csv` mantido integralmente. Metadados `.git` e caches excluídos do ZIP de distribuição; preserve seu repositório local.
+- HTML/CSS reestruturados: painel escuro, responsivo, navegação por âncoras, upload por seleção/arraste, microinterações, transições de progresso, suporte a `prefers-reduced-motion`.
+- JavaScript: métricas e duração a partir de timestamps do backend, agrupamento dos lotes por servidor/PID, eventos derivados dos registros, mensagem explícita de mesmo ID em reenvio, filtros e paginação de 25 resultados. Exportação continua incluindo todos os pares, não só os filtrados. Sem dados fictícios no painel.
+- `api/app.py`: novo GET `/api/info` identifica configuração local ou AWS, sem expor endpoint, credenciais ou dados da conta. Nenhuma alteração nas regras de processamento, algoritmo, dependências, workers ou infraestrutura.
+- Testes: 10 testes Python passaram; teste de lógica de apresentação em Node (DOM simulado) e sintaxe JS passaram. Navegação no Chromium bloqueada por política administrativa do ambiente (`ERR_BLOCKED_BY_ADMINISTRATOR`); validação visual e integração Docker da versão 0.2.0 ainda pendentes.
+- Documentação: análise dos benchmarks, instruções de atualização, limites das métricas, adaptação do roteiro à apresentação em vídeo sem arguição conforme comunicação do usuário.
+- Assistência de IA: ChatGPT apoiou o código de interface, o endpoint de configuração, testes e registro de desenvolvimento. Decisões e texto final acadêmico permanecem sob responsabilidade da equipe.
+
 ## v0.1.1 — 03/12/2026
 
 - Relato do usuário: `ResolutionImpossible` durante `pip install` na construção Docker, envolvendo botocore e urllib3. A causa exata não é confirmável pelo trecho final do log.

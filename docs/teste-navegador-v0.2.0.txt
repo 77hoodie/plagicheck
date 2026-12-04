@@ -1,0 +1,3 @@
+Tentativa de teste de integração no Chromium: BLOQUEADA.
+Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR ao abrir o servidor HTTP local.
+Não houve execução dos passos de navegação ou validação visual.
